@@ -1,0 +1,19 @@
+version: "3.8"
+
+services:
+  db:
+    image: pgvector/pgvector:pg16
+    container_name: guideverse-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: guideverse
+      POSTGRES_PASSWORD: guideverse_dev
+      POSTGRES_DB: guideverse
+    ports:
+      - "5432:5432"
+    volumes:
+      - guideverse_pgdata:/var/lib/postgresql/data
+      - ./backend/db/init.sql:/docker-entrypoint-initdb.d/init.sql
+
+volumes:
+  guideverse_pgdata:

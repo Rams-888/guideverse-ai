@@ -1,0 +1,14 @@
+{
+  "name": "guideverse-ai",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": [
+    "backend",
+    "sdk",
+    "widget"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev --workspace backend",
+    "build": "npm run build --workspaces --if-present"
+  }
+}
