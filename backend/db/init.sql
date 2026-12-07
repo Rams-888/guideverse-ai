@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS pages (
     title        TEXT,                       -- e.g. "Billing settings"
     description  TEXT,                       -- short human/LLM-written summary
     actions      JSONB DEFAULT '[]'::jsonb,  -- e.g. [{"label": "Cancel plan", "selector": "#cancel-btn"}]
-    embedding    vector(1536),               -- adjust dimension to match your embedding model
+    embedding    vector(768),               -- adjust dimension to match your embedding model
     updated_at   TIMESTAMPTZ DEFAULT now()
 );
 
