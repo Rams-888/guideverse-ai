@@ -1,0 +1,31 @@
+:root{--bg:#f5f7fa;--panel:#fff;--ink:#1b2740;--mute:#5b6780;--line:#d8dee8;--accent:#0b7f70;--warn:#b6410b;--soft:#e3f2ef}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+.shell{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
+nav{background:var(--panel);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px}
+.logo{font-weight:700;font-size:20px;padding:4px 10px 16px}.logo b{color:var(--accent)}
+nav a{padding:8px 12px;border-radius:6px;color:var(--mute);text-decoration:none;font-weight:500}
+nav a.active{background:var(--soft);color:var(--accent);font-weight:600}
+.grow{flex:1}
+main{padding:30px 40px;max-width:900px}
+h1{margin:0 0 4px;font-size:28px}.sub{color:var(--mute);margin:0 0 22px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:18px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:16px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px}
+.stat strong{display:block;font-size:26px}
+button{font:inherit;font-weight:600;padding:8px 14px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:#fff;cursor:pointer}
+button.ghost{background:transparent;color:var(--ink);border-color:var(--line)}
+button.danger{background:transparent;color:var(--warn);border-color:var(--warn)}
+label{display:block;font-weight:500;margin:10px 0 4px}
+input{font:inherit;width:100%;max-width:360px;padding:8px 10px;border:1px solid var(--line);border-radius:6px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+ul.list li:first-child{border-top:0}
+.done .t{text-decoration:line-through;color:var(--mute)}
+.msg{padding:10px 12px;border-radius:6px;background:var(--soft);margin-top:12px}
+.msg.bad{background:transparent;border:1px solid var(--warn);color:var(--warn)}
+.pill{font-size:13px;padding:2px 9px;border-radius:99px;background:var(--soft);color:var(--accent);font-weight:600}
+.login{max-width:420px;margin:8vh auto}
+.widget-dock{position:fixed;right:16px;bottom:16px;background:#fff;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,.18)}
+details{border-top:1px solid var(--line);padding:10px 0}details:first-of-type{border-top:0}summary{cursor:pointer;font-weight:600}

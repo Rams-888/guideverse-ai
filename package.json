@@ -3,12 +3,15 @@
   "private": true,
   "version": "0.1.0",
   "workspaces": [
-    "backend",
-    "sdk",
-    "widget"
-  ],
-  "scripts": {
-    "dev:backend": "npm run dev --workspace backend",
-    "build": "npm run build --workspaces --if-present"
-  }
+  "backend",
+  "sdk",
+  "widget",
+  "pilot-app"
+],
+"scripts": {
+  "dev:backend": "npm run dev --workspace backend",
+  "dev:pilot": "npm run dev --workspace pilot-app",
+  "seed:pilot": "npm run seed --workspace pilot-app",
+  "build": "npm run build --workspaces --if-present"
+}
 }
