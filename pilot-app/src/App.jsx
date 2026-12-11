@@ -94,7 +94,7 @@ export default function App() {
       <Route path="/settings" element={<Layout><Page title="Settings" sub="Update your profile and sign-in details.">
         <div className="card"><h2>Profile</h2><label htmlFor="name">Full name</label><input id="name" defaultValue="Alex Morgan" />
           <label htmlFor="email">Email</label><input id="email" defaultValue="alex@example.com" />
-          <div style={{ marginTop: 14 }}><button id="save-profile-btn" onClick={() => flash("Profile saved.")}>Save profile</button></div></div>
+          <div style={{ marginTop: 14 }}><button id="save-profile-btn" onClick={() => flash("Profile saved.")}>Save Profile</button></div></div>
         <div className="card"><h2>Change password</h2><label htmlFor="pw">New password</label><input id="pw" type="password" />
           <div style={{ marginTop: 14 }}><button id="change-password-btn" className="ghost" onClick={() => flash("Password changed.")}>Change password</button></div></div>
         <div className="card"><h2>Notifications</h2><label><input type="checkbox" id="notify" defaultChecked style={{ width: "auto", marginRight: 8 }} />Email me about due tasks</label></div>

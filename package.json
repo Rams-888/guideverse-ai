@@ -3,15 +3,17 @@
   "private": true,
   "version": "0.1.0",
   "workspaces": [
-  "backend",
-  "sdk",
-  "widget",
-  "pilot-app"
-],
-"scripts": {
-  "dev:backend": "npm run dev --workspace backend",
-  "dev:pilot": "npm run dev --workspace pilot-app",
-  "seed:pilot": "npm run seed --workspace pilot-app",
-  "build": "npm run build --workspaces --if-present"
-}
+    "backend",
+    "sdk",
+    "widget",
+    "pilot-app"
+  ],
+  "scripts": {
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:pilot": "npm run dev --workspace pilot-app",
+    "seed:pilot": "npm run seed --workspace pilot-app",
+    "map:pilot": "node sdk/bin/guideverse-map.mjs --src pilot-app/src --api http://localhost:4000",
+    "map:pilot:dry": "node sdk/bin/guideverse-map.mjs --src pilot-app/src --dry",
+    "build": "npm run build --workspaces --if-present"
+  }
 }

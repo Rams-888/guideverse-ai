@@ -1,0 +1,160 @@
+{
+  "generatedAt": "2026-12-11T08:33:22.216Z",
+  "pages": [
+    {
+      "route": "/login",
+      "title": "Log in",
+      "description": "The Log in page.",
+      "actions": [
+        {
+          "label": "Log in",
+          "kind": "button"
+        },
+        {
+          "label": "Forgot password",
+          "kind": "button"
+        },
+        {
+          "label": "Email",
+          "kind": "input"
+        },
+        {
+          "label": "Password",
+          "kind": "input"
+        }
+      ],
+      "source": "pilot-app\\src\\App.jsx"
+    },
+    {
+      "route": "/dashboard",
+      "title": "Dashboard",
+      "description": "Here is where your work stands today. Sections: Get started.",
+      "actions": [
+        {
+          "label": "Create project",
+          "kind": "button"
+        },
+        {
+          "label": "Add a task",
+          "kind": "button"
+        }
+      ],
+      "source": "pilot-app\\src\\App.jsx"
+    },
+    {
+      "route": "/projects",
+      "title": "Projects",
+      "description": "Group related tasks under one project. Sections: Your projects.",
+      "actions": [
+        {
+          "label": "Add project",
+          "kind": "button"
+        },
+        {
+          "label": "Delete",
+          "kind": "button"
+        },
+        {
+          "label": "Project name",
+          "kind": "input"
+        }
+      ],
+      "source": "pilot-app\\src\\App.jsx"
+    },
+    {
+      "route": "/tasks",
+      "title": "Tasks",
+      "description": "Add tasks and tick them off as you finish. Sections: Your tasks.",
+      "actions": [
+        {
+          "label": "Add task",
+          "kind": "button"
+        },
+        {
+          "label": "Reopen / Mark done",
+          "kind": "button"
+        },
+        {
+          "label": "Remove",
+          "kind": "button"
+        },
+        {
+          "label": "New task",
+          "kind": "input"
+        }
+      ],
+      "source": "pilot-app\\src\\App.jsx"
+    },
+    {
+      "route": "/settings",
+      "title": "Settings",
+      "description": "Update your profile and sign-in details. Sections: Profile, Change password, Notifications.",
+      "actions": [
+        {
+          "label": "Save Profile",
+          "kind": "button"
+        },
+        {
+          "label": "Change password",
+          "kind": "button"
+        },
+        {
+          "label": "Full name",
+          "kind": "input"
+        },
+        {
+          "label": "Email",
+          "kind": "input"
+        },
+        {
+          "label": "New password",
+          "kind": "input"
+        },
+        {
+          "label": "Email me about due tasks",
+          "kind": "input"
+        }
+      ],
+      "source": "pilot-app\\src\\App.jsx"
+    },
+    {
+      "route": "/billing",
+      "title": "Billing",
+      "description": "Manage your plan and payment method. Sections: Current plan, Payment method.",
+      "actions": [
+        {
+          "label": "Yes, cancel plan",
+          "kind": "button"
+        },
+        {
+          "label": "Keep plan",
+          "kind": "button"
+        },
+        {
+          "label": "Cancel plan",
+          "kind": "button"
+        },
+        {
+          "label": "Subscribe to Pro",
+          "kind": "button"
+        },
+        {
+          "label": "Update payment method",
+          "kind": "button"
+        },
+        {
+          "label": "Card number",
+          "kind": "input"
+        }
+      ],
+      "source": "pilot-app\\src\\App.jsx"
+    },
+    {
+      "route": "/help",
+      "title": "Help",
+      "description": "Quick answers to common questions. Common questions: How do I reset my password? Open Settings, then use Change password. How do I add a task? Go to Tasks, type a name, and select Add task. How do I cancel my plan? Go to Billing and select Cancel plan. Can I delete a project? Yes. On the Projects page, select Delete next to the project.",
+      "actions": [],
+      "source": "pilot-app\\src\\App.jsx"
+    }
+  ]
+}
