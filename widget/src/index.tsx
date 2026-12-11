@@ -50,7 +50,7 @@ export function GuideVerseWidget({ apiUrl }: GuideVerseWidgetProps) {
 
       {answer && (
         <div style={{ marginTop: 12, padding: 10, background: "#f7f7f7", borderRadius: 6 }}>
-          <div>{answer}</div>
+          <div style={{ whiteSpace: "pre-wrap" }}>{answer}</div>
           {sources.length > 0 && (
             <div style={{ marginTop: 8, fontSize: 12, color: "#666" }}>
               Sources: {sources.map(s => s.title ?? s.route).join(", ")}
