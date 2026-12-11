@@ -13,14 +13,14 @@ function Layout({ children }) {
   const links = [["dashboard","Dashboard"],["projects","Projects"],["tasks","Tasks"],["settings","Settings"],["billing","Billing"],["help","Help"]];
   return (
     <div className="shell">
-      <nav>
+      <nav data-guideverse-ignore>
         <div className="logo">Task<b>Flow</b></div>
         {links.map(([p, l]) => <NavLink key={p} to={"/" + p} className={({ isActive }) => isActive ? "active" : ""}>{l}</NavLink>)}
         <div className="grow" />
         <NavLink to="/login">Log out</NavLink>
       </nav>
       <main>{children}</main>
-      <div className="widget-dock"><GuideVerseWidget apiUrl={API} /></div>
+      <div className="widget-dock" data-guideverse-ignore><GuideVerseWidget apiUrl={API} /></div>
     </div>
   );
 }

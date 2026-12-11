@@ -21,14 +21,18 @@ app.post("/api/pages", async (req, res) => {
   }
 
   try {
-    const textToEmbed = [title, description, route].filter(Boolean).join(" — ");
+    const actionLabels = Array.isArray(actions)
+  ? actions.map((a: { label?: string }) => a.label).filter(Boolean).join(", ")
+  : "";
+    const textToEmbed = [title, description, route, actionLabels].filter(Boolean).join(" — ");
     const embedding = await embed(textToEmbed);
 
+    
     await pool.query(
       `INSERT INTO pages (route, title, description, actions, embedding)
        VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (route)
-       DO UPDATE SET title = $2, description = $3, actions = $4, embedding = $5, updated_at = now()`,
+       DO UPDATE SET title = $2, description = COALESCE($3, pages.description), actions = $4, embedding = $5, updated_at = now()`,
       [
         route,
         title ?? null,
@@ -88,13 +92,15 @@ app.post("/api/ask", async (req, res) => {
     }
 
     const context = matches.rows
-      .map(
-        (r, i) =>
-          `[${i + 1}] Route: ${r.route}\nTitle: ${r.title ?? "(untitled)"}\nDescription: ${
-            r.description ?? "(none)"
-          }`
-      )
-      .join("\n\n");
+  .map((r, i) => {
+    const acts = Array.isArray(r.actions)
+      ? r.actions.map((a: { label: string }) => a.label).join(", ")
+      : "";
+    return `[${i + 1}] Route: ${r.route}\nTitle: ${r.title ?? "(untitled)"}\nDescription: ${
+      r.description ?? "(none)"
+    }\nButtons and fields on this page: ${acts || "(none)"}`;
+  })
+  .join("\n\n");
 
     const chatRes = await fetch(`${OLLAMA_URL}/api/chat`, {
       method: "POST",
