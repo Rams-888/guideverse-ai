@@ -1,8 +1,11 @@
 import express from "express";
 import cors from "cors";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { pool } from "./db.js";
 import { embed, toVectorLiteral } from "./embeddings.js";
 import { classifyIntent } from "./intent.js";
+import { fileTicket } from "./tickets.js";
 
 const app = express();
 app.use(cors());
@@ -15,6 +18,9 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, service: "guideverse-backend" });
 });
 
+// ---------------------------------------------------------------------------
+// Knowledge base: pages reported by the SDK or the build-time mapper
+// ---------------------------------------------------------------------------
 app.post("/api/pages", async (req, res) => {
   const { route, title, description, actions } = req.body ?? {};
   if (!route) {
@@ -23,12 +29,11 @@ app.post("/api/pages", async (req, res) => {
 
   try {
     const actionLabels = Array.isArray(actions)
-  ? actions.map((a: { label?: string }) => a.label).filter(Boolean).join(", ")
-  : "";
+      ? actions.map((a: { label?: string }) => a.label).filter(Boolean).join(", ")
+      : "";
     const textToEmbed = [title, description, route, actionLabels].filter(Boolean).join(" — ");
     const embedding = await embed(textToEmbed);
 
-    
     await pool.query(
       `INSERT INTO pages (route, title, description, actions, embedding)
        VALUES ($1, $2, $3, $4, $5)
@@ -66,6 +71,9 @@ app.get("/api/pages", async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Ask: classify, then either answer (question) or log (change request / unclear)
+// ---------------------------------------------------------------------------
 app.post("/api/ask", async (req, res) => {
   const question = String(req.body?.question ?? "").trim();
   if (!question) {
@@ -74,30 +82,43 @@ app.post("/api/ask", async (req, res) => {
 
   try {
     const intent = await classifyIntent(question);
-const questionEmbedding = await embed(question);
+    const questionEmbedding = await embed(question);
 
-if (intent.intent !== "question") {
-  const near = await pool.query(
-    `SELECT route FROM pages WHERE embedding IS NOT NULL ORDER BY embedding <=> $1 LIMIT 1`,
-    [toVectorLiteral(questionEmbedding)]
-  );
-  const status = intent.intent === "change_request" ? "new" : "needs_review";
-  const summary = intent.summary || question.slice(0, 120);
-  const saved = await pool.query(
-    `INSERT INTO change_requests (page_route, summary, raw_message, status, confidence)
-     VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-    [near.rows[0]?.route ?? null, summary, question, status, intent.confidence]
-  );
-  return res.json({
-    answer:
-      intent.intent === "change_request"
-        ? `Thanks, I've passed this on to the team: "${summary}".`
-        : "I'm not sure if that's a question or a change you'd like, so I've sent it to the team to take a look.",
-    intent: intent.intent,
-    requestId: saved.rows[0].id,
-    sources: []
-  });
-}
+    if (intent.intent !== "question") {
+      const near = await pool.query(
+        `SELECT route FROM pages WHERE embedding IS NOT NULL ORDER BY embedding <=> $1 LIMIT 1`,
+        [toVectorLiteral(questionEmbedding)]
+      );
+      const status = intent.intent === "change_request" ? "new" : "needs_review";
+      const summary = intent.summary || question.slice(0, 120);
+      const saved = await pool.query(
+        `INSERT INTO change_requests (page_route, summary, raw_message, status, confidence)
+         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+        [near.rows[0]?.route ?? null, summary, question, status, intent.confidence]
+      );
+      const requestId: number = saved.rows[0].id;
+
+      if (intent.intent === "change_request") {
+        // Confident change request: file the ticket straight away.
+        const ticket = await fileAndRecord(requestId);
+        return res.json({
+          intent: intent.intent,
+          requestId,
+          answer: ticket
+            ? `Thanks, I've passed this on to the team as ${ticket.key}: "${summary}".`
+            : `Thanks, I've noted this for the team: "${summary}".`,
+          sources: []
+        });
+      }
+
+      return res.json({
+        intent: intent.intent,
+        requestId,
+        answer:
+          "I'm not sure if that's a question or a change you'd like, so I've sent it to the team to take a look.",
+        sources: []
+      });
+    }
 
     const matches = await pool.query(
       `SELECT route, title, description, actions,
@@ -111,27 +132,28 @@ if (intent.intent !== "question") {
 
     if (matches.rows.length === 0) {
       return res.json({
+        intent: "question",
         answer: "I don't know about that yet — no pages have been indexed.",
         sources: []
       });
     }
 
     const context = matches.rows
-  .map((r) => {
-    const acts = Array.isArray(r.actions)
-      ? (r.actions as { label: string; kind?: string }[])
-      : [];
-    const buttons = acts.filter((a) => a.kind === "button" || a.kind === "link").map((a) => a.label);
-    const fields = acts.filter((a) => a.kind === "input").map((a) => a.label);
-    const name = String(r.title ?? r.route).replace(/ – .*$/, "");
-    return (
-      `${name}\n` +
-      `What it is: ${r.description ?? "(none)"}\n` +
-      `Buttons you can click: ${buttons.join(", ") || "none"}\n` +
-      `Boxes you can fill in: ${fields.join(", ") || "none"}`
-    );
-  })
-  .join("\n\n");
+      .map((r) => {
+        const acts = Array.isArray(r.actions)
+          ? (r.actions as { label: string; kind?: string }[])
+          : [];
+        const buttons = acts.filter((a) => a.kind === "button" || a.kind === "link").map((a) => a.label);
+        const fields = acts.filter((a) => a.kind === "input").map((a) => a.label);
+        const name = String(r.title ?? r.route).replace(/ – .*$/, "");
+        return (
+          `${name}\n` +
+          `What it is: ${r.description ?? "(none)"}\n` +
+          `Buttons you can click: ${buttons.join(", ") || "none"}\n` +
+          `Boxes you can fill in: ${fields.join(", ") || "none"}`
+        );
+      })
+      .join("\n\n");
 
     const chatRes = await fetch(`${OLLAMA_URL}/api/chat`, {
       method: "POST",
@@ -144,15 +166,15 @@ if (intent.intent !== "question") {
           {
             role: "system",
             content:
-  "You are GuideVerse, a friendly helper inside a web app. " +
-  "Talk like a helpful coworker: warm, plain and short. " +
-  "Use ONLY the page information provided. " +
-  "Answer in one to three short, natural sentences, like this example: " +
-  "'Head to Billing, type your new card number in the Card number box, then click Update payment method.' " +
-  "Use the exact names of buttons and boxes from the information. " +
-  "Buttons are clicked; boxes are typed into. " +
-  "Never write URLs, routes, brackets, numbered lists, or labels like 'Page:' or 'input'. " +
-  "If the answer is not in the information, say you aren't sure and suggest checking the Help page."
+              "You are GuideVerse, a friendly helper inside a web app. " +
+              "Talk like a helpful coworker: warm, plain and short. " +
+              "Use ONLY the page information provided. " +
+              "Answer in one to three short, natural sentences, like this example: " +
+              "'Head to Billing, type your new card number in the Card number box, then click Update payment method.' " +
+              "Use the exact names of buttons and boxes from the information. " +
+              "Buttons are clicked; boxes are typed into. " +
+              "Never write URLs, routes, brackets, numbered lists, or labels like 'Page:' or 'input'. " +
+              "If the answer is not in the information, say you aren't sure and suggest checking the Help page."
           },
           {
             role: "user",
@@ -175,9 +197,9 @@ if (intent.intent !== "question") {
     res.json({
       intent: "question",
       answer: chatData.message.content,
-      sources: matches.rows.slice(0, 3).map(r => ({
+      sources: matches.rows.slice(0, 3).map((r) => ({
         route: r.route,
-        title: r.title,
+        title: String(r.title ?? r.route).replace(/ – .*$/, ""),
         similarity: r.similarity
       }))
     });
@@ -186,6 +208,7 @@ if (intent.intent !== "question") {
     res.status(500).json({ error: "failed to answer question" });
   }
 });
+
 // Classify a message without saving anything (used later for evaluation).
 app.post("/api/classify", async (req, res) => {
   const message = String(req.body?.message ?? "").trim();
@@ -198,14 +221,93 @@ app.post("/api/classify", async (req, res) => {
   }
 });
 
-// List the latest logged requests.
-app.get("/api/requests", async (_req, res) => {
-  const r = await pool.query(
-    `SELECT id, page_route, summary, raw_message, status, confidence, created_at
-     FROM change_requests ORDER BY id DESC LIMIT 20`
-  );
-  res.json(r.rows);
+// ---------------------------------------------------------------------------
+// Change requests and the human review queue
+// ---------------------------------------------------------------------------
+const REQUEST_COLUMNS =
+  "id, page_route, summary, raw_message, status, confidence, ticket_url, created_at";
+
+app.get("/api/requests", async (req, res) => {
+  const status = String(req.query.status ?? "");
+  try {
+    const r = status
+      ? await pool.query(
+          `SELECT ${REQUEST_COLUMNS} FROM change_requests WHERE status = $1 ORDER BY id DESC LIMIT 50`,
+          [status]
+        )
+      : await pool.query(`SELECT ${REQUEST_COLUMNS} FROM change_requests ORDER BY id DESC LIMIT 50`);
+    res.json(r.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to list requests" });
+  }
 });
+
+// A reviewer approves a request: optionally edit the summary, then file the ticket.
+app.post("/api/requests/:id/approve", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "bad id" });
+  const summary = String(req.body?.summary ?? "").trim();
+  try {
+    if (summary) {
+      await pool.query(`UPDATE change_requests SET summary = $1 WHERE id = $2`, [summary, id]);
+    }
+    const ticket = await fileAndRecord(id);
+    if (!ticket) return res.status(502).json({ error: "ticket could not be filed" });
+    res.json({ ok: true, ticket });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to approve request" });
+  }
+});
+
+// A reviewer decides it is not a change request.
+app.post("/api/requests/:id/dismiss", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isInteger(id)) return res.status(400).json({ error: "bad id" });
+  try {
+    await pool.query(`UPDATE change_requests SET status = 'dismissed' WHERE id = $1`, [id]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to dismiss request" });
+  }
+});
+
+// The review page itself: http://localhost:4000/admin
+app.get("/admin", (_req, res) => {
+  const file = fileURLToPath(new URL("./admin.html", import.meta.url));
+  res.type("html").send(fs.readFileSync(file, "utf8"));
+});
+
+// Files the ticket for a saved request and records the result.
+// Returns null (and leaves the request unfiled) if filing fails.
+async function fileAndRecord(id: number) {
+  const r = await pool.query(
+    `SELECT id, page_route, summary, raw_message, confidence FROM change_requests WHERE id = $1`,
+    [id]
+  );
+  const row = r.rows[0];
+  if (!row) return null;
+  try {
+    const ticket = await fileTicket({
+      id: row.id,
+      summary: row.summary,
+      rawMessage: row.raw_message,
+      pageRoute: row.page_route,
+      confidence: row.confidence
+    });
+    await pool.query(`UPDATE change_requests SET ticket_url = $1, status = 'filed' WHERE id = $2`, [
+      ticket.url,
+      id
+    ]);
+    return ticket;
+  } catch (err) {
+    console.error("ticket filing failed", err);
+    return null;
+  }
+}
+
 // Adds the columns the review queue needs. Safe to run every time.
 async function ensureSchema() {
   await pool.query(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'new'`);
