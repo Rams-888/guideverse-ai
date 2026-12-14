@@ -20,7 +20,7 @@ function Layout({ children }) {
         <NavLink to="/login">Log out</NavLink>
       </nav>
       <main>{children}</main>
-      <div className="widget-dock" data-guideverse-ignore><GuideVerseWidget apiUrl={API} /></div>
+      <div style={{ position: "fixed", right: 0, bottom: 0 }} data-guideverse-ignore><GuideVerseWidget apiUrl={API} /></div>
     </div>
   );
 }
