@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { Routes, Route, NavLink, Navigate, useNavigate } from "react-router-dom";
 import { GuideVerseWidget } from "@guideverse/widget";
-import { API } from "./config.js";
+import { API, getSession, setSession, clearSession } from "./config.js";
 
 function Page({ title, sub, children }) {
   useEffect(() => { document.title = `${title} – TaskFlow`; }, [title]);
@@ -9,36 +9,65 @@ function Page({ title, sub, children }) {
 }
 
 function Layout({ children }) {
+  const session = getSession();
+  if (!session) return <Navigate to="/login" replace />;
   const links = [["dashboard","Dashboard"],["projects","Projects"],["tasks","Tasks"],["settings","Settings"],["billing","Billing"],["help","Help"]];
   return (
     <div className="shell">
-      <nav data-guideverse-ignore>
+      <nav>
         <div className="logo">Task<b>Flow</b></div>
         {links.map(([p, l]) => <NavLink key={p} to={"/" + p} className={({ isActive }) => isActive ? "active" : ""}>{l}</NavLink>)}
         <div className="grow" />
-        <NavLink to="/login">Log out</NavLink>
+        <NavLink to="/login" onClick={clearSession}>Log out</NavLink>
       </nav>
       <main>{children}</main>
-      <div style={{ position: "fixed", right: 0, bottom: 0 }} data-guideverse-ignore><GuideVerseWidget apiUrl={API} /></div>
+      <div className="widget-dock"><GuideVerseWidget apiUrl={API} token={session.token} /></div>
     </div>
   );
 }
 
 function Login() {
-  const go = useNavigate(); const [msg, setMsg] = useState("");
+  const go = useNavigate();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
   useEffect(() => { document.title = "Log in – TaskFlow"; }, []);
+
+  async function submit() {
+    if (!username.trim() || !password) { setMsg("Enter your username and password."); return; }
+    setBusy(true); setMsg("");
+    try {
+      const res = await fetch(`${API}/api/auth/login`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password })
+      });
+      const data = await res.json();
+      if (!res.ok) { setMsg(data.error ?? "Could not log in."); return; }
+      try { sessionStorage.removeItem("guideverse-greeting-dismissed"); } catch { /* ignore */ }
+      setSession(data);
+      go("/dashboard");
+    } catch {
+      setMsg("Could not reach the server.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="login">
       <div className="logo">Task<b>Flow</b></div>
       <div className="card">
         <h1 style={{ fontSize: 22 }}>Log in</h1>
-        <label htmlFor="le">Email</label><input id="le" defaultValue="alex@example.com" />
-        <label htmlFor="lp">Password</label><input id="lp" type="password" defaultValue="demo1234" />
+        <label htmlFor="le">Username</label>
+        <input id="le" value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" />
+        <label htmlFor="lp">Password</label>
+        <input id="lp" type="password" value={password} onChange={e => setPassword(e.target.value)} onKeyDown={e => e.key === "Enter" && submit()} autoComplete="current-password" />
         <div className="row" style={{ marginTop: 16 }}>
-          <button id="login-btn" onClick={() => go("/dashboard")}>Log in</button>
-          <button className="ghost" id="forgot-link" onClick={() => setMsg("Reset link sent to your email.")}>Forgot password</button>
+          <button id="login-btn" onClick={submit} disabled={busy}>{busy ? "Logging in..." : "Log in"}</button>
+          <button className="ghost" id="forgot-link" onClick={() => setMsg("Ask your account manager for a new password.")}>Forgot password</button>
         </div>
-        {msg && <div className="msg">{msg}</div>}
+        {msg && <div className="msg bad">{msg}</div>}
       </div>
     </div>
   );
@@ -93,7 +122,7 @@ export default function App() {
       <Route path="/settings" element={<Layout><Page title="Settings" sub="Update your profile and sign-in details.">
         <div className="card"><h2>Profile</h2><label htmlFor="name">Full name</label><input id="name" defaultValue="Alex Morgan" />
           <label htmlFor="email">Email</label><input id="email" defaultValue="alex@example.com" />
-          <div style={{ marginTop: 14 }}><button id="save-profile-btn" onClick={() => flash("Profile saved.")}>Save Profile</button></div></div>
+          <div style={{ marginTop: 14 }}><button id="save-profile-btn" onClick={() => flash("Profile saved.")}>Save profile</button></div></div>
         <div className="card"><h2>Change password</h2><label htmlFor="pw">New password</label><input id="pw" type="password" />
           <div style={{ marginTop: 14 }}><button id="change-password-btn" className="ghost" onClick={() => flash("Password changed.")}>Change password</button></div></div>
         <div className="card"><h2>Notifications</h2><label><input type="checkbox" id="notify" defaultChecked style={{ width: "auto", marginRight: 8 }} />Email me about due tasks</label></div>

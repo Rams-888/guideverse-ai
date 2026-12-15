@@ -7,20 +7,21 @@ import { pool } from "./db.js";
 import { embed, toVectorLiteral } from "./embeddings.js";
 import { classifyIntent } from "./intent.js";
 import { fileTicket } from "./tickets.js";
+import { login, requireRole, audit, ensureAuthSchema } from "./auth.js";
+import type { Session } from "./auth.js";
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
 
-// While there is no login yet: the review page, the request list and page uploads
-// only work from the seller's own laptop, not through a public link.
+// Page uploads (the mapper and the SDK) only work from the seller's own laptop,
+// never through a public link.
 function localOnly(req: express.Request, res: express.Response, next: express.NextFunction) {
   if (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"]) {
     return res.status(403).json({ error: "Only available on the seller's laptop for now." });
   }
   next();
 }
-app.use(["/admin", "/api/requests"], localOnly);
 app.post("/api/pages", localOnly);
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
@@ -86,11 +87,13 @@ app.get("/api/pages", async (req, res) => {
 // ---------------------------------------------------------------------------
 // Ask: classify, then either answer (question) or log (change request / unclear)
 // ---------------------------------------------------------------------------
-app.post("/api/ask", async (req, res) => {
+app.post("/api/ask", requireRole("client", "developer"), async (req, res) => {
   const question = String(req.body?.question ?? "").trim();
   if (!question) {
     return res.status(400).json({ error: "question is required" });
   }
+  const session = res.locals.session as Session;
+  await audit(session.sub, session.role, "ask", question);
 
   try {
     const intent = await classifyIntent(question);
@@ -104,9 +107,9 @@ app.post("/api/ask", async (req, res) => {
       const status = intent.intent === "change_request" ? "new" : "needs_review";
       const summary = intent.summary || question.slice(0, 120);
       const saved = await pool.query(
-        `INSERT INTO change_requests (page_route, summary, raw_message, status, confidence)
-         VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-        [near.rows[0]?.route ?? null, summary, question, status, intent.confidence]
+        `INSERT INTO change_requests (page_route, summary, raw_message, status, confidence, client_name)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+        [near.rows[0]?.route ?? null, summary, question, status, intent.confidence, session.client]
       );
       const requestId: number = saved.rows[0].id;
 
@@ -222,7 +225,7 @@ app.post("/api/ask", async (req, res) => {
 });
 
 // Classify a message without saving anything (used later for evaluation).
-app.post("/api/classify", async (req, res) => {
+app.post("/api/classify", requireRole("client", "developer"), async (req, res) => {
   const message = String(req.body?.message ?? "").trim();
   if (!message) return res.status(400).json({ error: "message is required" });
   try {
@@ -237,9 +240,9 @@ app.post("/api/classify", async (req, res) => {
 // Change requests and the human review queue
 // ---------------------------------------------------------------------------
 const REQUEST_COLUMNS =
-  "id, page_route, summary, raw_message, status, confidence, ticket_url, created_at";
+  "id, page_route, summary, raw_message, status, confidence, client_name, ticket_url, created_at";
 
-app.get("/api/requests", async (req, res) => {
+app.get("/api/requests", requireRole("developer"), async (req, res) => {
   const status = String(req.query.status ?? "");
   try {
     const r = status
@@ -256,7 +259,7 @@ app.get("/api/requests", async (req, res) => {
 });
 
 // A reviewer approves a request: optionally edit the summary, then file the ticket.
-app.post("/api/requests/:id/approve", async (req, res) => {
+app.post("/api/requests/:id/approve", requireRole("developer"), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "bad id" });
   const summary = String(req.body?.summary ?? "").trim();
@@ -266,6 +269,8 @@ app.post("/api/requests/:id/approve", async (req, res) => {
     }
     const ticket = await fileAndRecord(id);
     if (!ticket) return res.status(502).json({ error: "ticket could not be filed" });
+    const who = res.locals.session as Session;
+    await audit(who.sub, who.role, "approve_request", `#${id} ${ticket.key}`);
     res.json({ ok: true, ticket });
   } catch (err) {
     console.error(err);
@@ -274,11 +279,13 @@ app.post("/api/requests/:id/approve", async (req, res) => {
 });
 
 // A reviewer decides it is not a change request.
-app.post("/api/requests/:id/dismiss", async (req, res) => {
+app.post("/api/requests/:id/dismiss", requireRole("developer"), async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id)) return res.status(400).json({ error: "bad id" });
   try {
     await pool.query(`UPDATE change_requests SET status = 'dismissed' WHERE id = $1`, [id]);
+    const who = res.locals.session as Session;
+    await audit(who.sub, who.role, "dismiss_request", `#${id}`);
     res.json({ ok: true });
   } catch (err) {
     console.error(err);
@@ -286,7 +293,26 @@ app.post("/api/requests/:id/dismiss", async (req, res) => {
   }
 });
 
-// The review page itself: http://localhost:4000/admin
+// ---------------------------------------------------------------------------
+// Login and the seller's activity feed
+// ---------------------------------------------------------------------------
+app.post("/api/auth/login", login);
+
+app.get("/api/auth/me", requireRole("client", "developer"), (_req, res) => {
+  res.json(res.locals.session);
+});
+
+app.get("/api/activity", requireRole("developer"), async (_req, res) => {
+  try {
+    const r = await pool.query(`SELECT id, at, actor, role, action, detail FROM audit_log ORDER BY id DESC LIMIT 60`);
+    res.json(r.rows);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to read activity" });
+  }
+});
+
+// The review page itself: http://localhost:4000/admin (it asks the seller to log in)
 app.get("/admin", (_req, res) => {
   const file = fileURLToPath(new URL("./admin.html", import.meta.url));
   res.type("html").send(fs.readFileSync(file, "utf8"));
@@ -324,6 +350,8 @@ async function fileAndRecord(id: number) {
 async function ensureSchema() {
   await pool.query(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS status TEXT DEFAULT 'new'`);
   await pool.query(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS confidence REAL`);
+  await pool.query(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS client_name TEXT`);
+  await ensureAuthSchema();
 }
 ensureSchema().catch((err) => console.error("schema update failed", err));
 

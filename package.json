@@ -11,6 +11,7 @@
   "scripts": {
     "dev:backend": "npm run dev --workspace backend",
     "dev:pilot": "npm run dev --workspace pilot-app",
+    "account": "npm run account --workspace backend --",
     "build:pilot": "npm run build --workspace pilot-app",
     "seed:pilot": "npm run seed --workspace pilot-app",
     "map:pilot": "node sdk/bin/guideverse-map.mjs --src pilot-app/src --api http://localhost:4000",

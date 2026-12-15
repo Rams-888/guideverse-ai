@@ -18,6 +18,8 @@ export interface GuideVerseWidgetProps {
   suggestions?: string[];
   /** Show the hello bubble next to the button (default true) */
   greeting?: boolean;
+  /** Login token from /api/auth/login. Sent with every question. */
+  token?: string;
 }
 
 interface Message {
@@ -61,7 +63,8 @@ export function GuideVerseWidget({
   accent = "#FFD43B",
   ink = "#111111",
   suggestions = ["How do I add a task?", "Where do I update my card?"],
-  greeting = true
+  greeting = true,
+  token
 }: GuideVerseWidgetProps) {
   const [open, setOpen] = useState(false);
   const [nudge, setNudge] = useState(greeting && !wasDismissed());
@@ -108,9 +111,19 @@ export function GuideVerseWidget({
     try {
       const res = await fetch(`${apiUrl}/api/ask`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
         body: JSON.stringify({ question })
       });
+      if (res.status === 401) {
+        setMessages((m) => [
+          ...m,
+          { role: "assistant", text: "Your demo access has ended, or you are logged out. Please log in again." }
+        ]);
+        return;
+      }
       const data = await res.json();
       const sources: string[] =
         data.intent === "question"

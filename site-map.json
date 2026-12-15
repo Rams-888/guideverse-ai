@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-12T09:00:37.108Z",
+  "generatedAt": "2026-12-15T04:34:46.227Z",
   "pages": [
     {
       "route": "/login",
@@ -7,7 +7,7 @@
       "description": "The Log in page.",
       "actions": [
         {
-          "label": "Log in",
+          "label": "Logging in... / Log in",
           "kind": "button"
         },
         {
@@ -15,7 +15,7 @@
           "kind": "button"
         },
         {
-          "label": "Email",
+          "label": "Username",
           "kind": "input"
         },
         {
@@ -91,7 +91,7 @@
       "description": "Update your profile and sign-in details. Sections: Profile, Change password, Notifications.",
       "actions": [
         {
-          "label": "Save Profile",
+          "label": "Save profile",
           "kind": "button"
         },
         {
