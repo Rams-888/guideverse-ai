@@ -1,6 +1,7 @@
 import express from "express";
 import cors from "cors";
 import fs from "node:fs";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { pool } from "./db.js";
 import { embed, toVectorLiteral } from "./embeddings.js";
@@ -10,6 +11,17 @@ import { fileTicket } from "./tickets.js";
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "2mb" }));
+
+// While there is no login yet: the review page, the request list and page uploads
+// only work from the seller's own laptop, not through a public link.
+function localOnly(req: express.Request, res: express.Response, next: express.NextFunction) {
+  if (req.headers["cf-connecting-ip"] || req.headers["x-forwarded-for"]) {
+    return res.status(403).json({ error: "Only available on the seller's laptop for now." });
+  }
+  next();
+}
+app.use(["/admin", "/api/requests"], localOnly);
+app.post("/api/pages", localOnly);
 
 const OLLAMA_URL = process.env.OLLAMA_URL ?? "http://localhost:11434";
 const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL ?? "llama3.2";
@@ -314,6 +326,18 @@ async function ensureSchema() {
   await pool.query(`ALTER TABLE change_requests ADD COLUMN IF NOT EXISTS confidence REAL`);
 }
 ensureSchema().catch((err) => console.error("schema update failed", err));
+
+// Serve the built pilot website (run "npm run build:pilot" first), so one address
+// carries both the website and the assistant.
+const pilotDist = fileURLToPath(new URL("../../pilot-app/dist/", import.meta.url));
+if (fs.existsSync(pilotDist)) {
+  app.use(express.static(pilotDist));
+  app.use((req, res, next) => {
+    if (req.method !== "GET" || req.path.startsWith("/api")) return next();
+    res.sendFile(path.join(pilotDist, "index.html"));
+  });
+  console.log(`Serving the pilot website from ${pilotDist}`);
+}
 
 const PORT = process.env.PORT ? Number(process.env.PORT) : 4000;
 app.listen(PORT, () => {

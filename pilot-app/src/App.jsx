@@ -1,8 +1,7 @@
 import { useState, useEffect } from "react";
 import { Routes, Route, NavLink, Navigate, useNavigate } from "react-router-dom";
 import { GuideVerseWidget } from "@guideverse/widget";
-
-const API = "http://localhost:4000";
+import { API } from "./config.js";
 
 function Page({ title, sub, children }) {
   useEffect(() => { document.title = `${title} – TaskFlow`; }, [title]);

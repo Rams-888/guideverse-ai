@@ -3,9 +3,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import { initGuideVerse } from "@guideverse/sdk";
 import App from "./App.jsx";
+import { API } from "./config.js";
 import "./styles.css";
 
-initGuideVerse({ apiUrl: "http://localhost:4000" });
+initGuideVerse({ apiUrl: API });
 
 createRoot(document.getElementById("root")).render(
   <BrowserRouter><App /></BrowserRouter>
