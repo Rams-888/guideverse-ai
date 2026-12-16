@@ -20,6 +20,8 @@ export interface GuideVerseWidgetProps {
   greeting?: boolean;
   /** Login token from /api/auth/login. Sent with every question. */
   token?: string;
+  /** Called when the backend says the login is no longer valid (revoked or expired). */
+  onAuthError?: () => void;
 }
 
 interface Message {
@@ -64,7 +66,8 @@ export function GuideVerseWidget({
   ink = "#111111",
   suggestions = ["How do I add a task?", "Where do I update my card?"],
   greeting = true,
-  token
+  token,
+  onAuthError
 }: GuideVerseWidgetProps) {
   const [open, setOpen] = useState(false);
   const [nudge, setNudge] = useState(greeting && !wasDismissed());
@@ -118,6 +121,7 @@ export function GuideVerseWidget({
         body: JSON.stringify({ question })
       });
       if (res.status === 401) {
+        onAuthError?.();
         setMessages((m) => [
           ...m,
           { role: "assistant", text: "Your demo access has ended, or you are logged out. Please log in again." }

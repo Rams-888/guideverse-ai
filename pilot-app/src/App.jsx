@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Routes, Route, NavLink, Navigate, useNavigate } from "react-router-dom";
+import { Routes, Route, NavLink, Navigate, useNavigate, useLocation } from "react-router-dom";
 import { GuideVerseWidget } from "@guideverse/widget";
 import { API, getSession, setSession, clearSession } from "./config.js";
 
@@ -9,7 +9,32 @@ function Page({ title, sub, children }) {
 }
 
 function Layout({ children }) {
+  const navigate = useNavigate();
   const session = getSession();
+  const token = session ? session.token : null;
+
+  // Send the client back to the login page and forget the login.
+  const forceLogout = () => {
+    clearSession();
+    navigate("/login", { replace: true, state: { ended: true } });
+  };
+
+  // Every 10 seconds (and when the tab is shown again) check the login is still valid.
+  useEffect(() => {
+    if (!token) return;
+    const check = async () => {
+      try {
+        const res = await fetch(`${API}/api/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+        if (res.status === 401) forceLogout();
+      } catch { /* network problem: try again next time */ }
+    };
+    const id = setInterval(check, 10000);
+    const onShow = () => { if (document.visibilityState === "visible") check(); };
+    document.addEventListener("visibilitychange", onShow);
+    check();
+    return () => { clearInterval(id); document.removeEventListener("visibilitychange", onShow); };
+  }, [token]);
+
   if (!session) return <Navigate to="/login" replace />;
   const links = [["dashboard","Dashboard"],["projects","Projects"],["tasks","Tasks"],["settings","Settings"],["billing","Billing"],["help","Help"]];
   return (
@@ -21,7 +46,7 @@ function Layout({ children }) {
         <NavLink to="/login" onClick={clearSession}>Log out</NavLink>
       </nav>
       <main>{children}</main>
-      <div className="widget-dock"><GuideVerseWidget apiUrl={API} token={session.token} /></div>
+      <div className="widget-dock"><GuideVerseWidget apiUrl={API} token={session.token} onAuthError={forceLogout} /></div>
     </div>
   );
 }
@@ -30,7 +55,10 @@ function Login() {
   const go = useNavigate();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [msg, setMsg] = useState("");
+  const location = useLocation();
+  const [msg, setMsg] = useState(
+    location.state && location.state.ended ? "Your demo access has ended. Please contact your account manager." : ""
+  );
   const [busy, setBusy] = useState(false);
   useEffect(() => { document.title = "Log in – TaskFlow"; }, []);
 
