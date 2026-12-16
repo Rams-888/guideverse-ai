@@ -39,14 +39,22 @@ function Layout({ children }) {
   const links = [["dashboard","Dashboard"],["projects","Projects"],["tasks","Tasks"],["settings","Settings"],["billing","Billing"],["help","Help"]];
   return (
     <div className="shell">
-      <nav>
+      <nav data-guideverse-ignore>
         <div className="logo">Task<b>Flow</b></div>
         {links.map(([p, l]) => <NavLink key={p} to={"/" + p} className={({ isActive }) => isActive ? "active" : ""}>{l}</NavLink>)}
         <div className="grow" />
         <NavLink to="/login" onClick={clearSession}>Log out</NavLink>
       </nav>
       <main>{children}</main>
-      <div className="widget-dock"><GuideVerseWidget apiUrl={API} token={session.token} onAuthError={forceLogout} /></div>
+      <div style={{ position: "fixed", right: 0, bottom: 0 }} data-guideverse-ignore>
+        <GuideVerseWidget
+          apiUrl={API}
+          token={session.token}
+          onAuthError={forceLogout}
+          onNavigate={navigate}
+          tourRoutes={links.map(([p]) => "/" + p)}
+        />
+      </div>
     </div>
   );
 }

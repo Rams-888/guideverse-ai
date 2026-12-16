@@ -312,6 +312,45 @@ app.get("/api/activity", requireRole("developer"), async (_req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Guided tour: the page list and a one-line summary of each page
+// (the widget adds the visible buttons while it walks through the site)
+// ---------------------------------------------------------------------------
+app.get("/api/tour", requireRole("client", "developer"), async (req, res) => {
+  const wanted = String(req.query.routes ?? "")
+    .split(",")
+    .map((x) => x.trim())
+    .filter(Boolean);
+  try {
+    const r = await pool.query(`SELECT route, title, description FROM pages WHERE route <> '/login' ORDER BY route`);
+    const byRoute = new Map<string, { route: string; title: string | null; description: string | null }>(
+      r.rows.map((p) => [p.route, p])
+    );
+    const rows = wanted.length ? wanted.map((rt) => byRoute.get(rt)).filter((p) => p !== undefined) : r.rows;
+    const steps = rows.map((p) => ({
+      route: p!.route,
+      name: String(p!.title ?? p!.route).replace(/ – .*$/, ""),
+      about: String(p!.description ?? "").split(/Sections:|Common questions:/)[0].trim()
+    }));
+    const who = res.locals.session as Session;
+    await audit(who.sub, who.role, "tour_started", `${steps.length} pages`);
+    res.json({ steps });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to build the tour" });
+  }
+});
+
+// The widget reports a few events so the seller's activity feed can show them.
+const WIDGET_EVENTS = new Set(["tour_finished", "tour_stopped"]);
+app.post("/api/events", requireRole("client", "developer"), async (req, res) => {
+  const event = String(req.body?.event ?? "");
+  if (!WIDGET_EVENTS.has(event)) return res.status(400).json({ error: "unknown event" });
+  const who = res.locals.session as Session;
+  await audit(who.sub, who.role, event, String(req.body?.detail ?? "").slice(0, 100));
+  res.json({ ok: true });
+});
+
 // The review page itself: http://localhost:4000/admin (it asks the seller to log in)
 app.get("/admin", (_req, res) => {
   const file = fileURLToPath(new URL("./admin.html", import.meta.url));
