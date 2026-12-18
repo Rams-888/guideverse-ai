@@ -98,31 +98,174 @@ function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(", ")}, and ${items[items.length - 1]}`;
 }
 
-// Buttons and links a visitor can really see right now (not hidden, not part of the widget or menu).
-function visibleButtons(): { label: string; el: HTMLElement }[] {
-  const out: { label: string; el: HTMLElement }[] = [];
-  const seen = new Set<string>();
-  document.querySelectorAll<HTMLElement>("button, a[href], [role=button]").forEach((el) => {
+// ---------------------------------------------------------------------------
+// Tour helpers: find everything a visitor can use on the page, and explain it
+// ---------------------------------------------------------------------------
+type StopKind = "button" | "link" | "input" | "checkbox" | "question";
+
+interface Stop {
+  label: string;
+  kind: StopKind;
+  el: HTMLElement;
+  repeated: boolean; // the same control appears on several rows (e.g. a Delete button per item)
+  section: string; // nearest heading above it, e.g. "Profile"
+}
+
+const STOP_SELECTOR =
+  "button, a[href], [role=button], summary, select, textarea, input:not([type=hidden]):not([type=submit]):not([type=button])";
+
+const clean = (t: string | null | undefined) => (t ?? "").replace(/\s+/g, " ").trim();
+
+function fieldLabel(el: HTMLElement): string {
+  const aria = el.getAttribute("aria-label");
+  if (aria) return clean(aria);
+  if (el.id) {
+    const l = document.querySelector(`label[for="${el.id.replace(/"/g, '\\"')}"]`);
+    if (l?.textContent) return clean(l.textContent);
+  }
+  const wrap = el.closest("label");
+  if (wrap?.textContent) return clean(wrap.textContent);
+  return clean(el.getAttribute("placeholder") || el.getAttribute("name"));
+}
+
+function sectionOf(el: HTMLElement): string {
+  let node: HTMLElement | null = el;
+  while (node && node !== document.body) {
+    let sib = node.previousElementSibling as HTMLElement | null;
+    while (sib) {
+      const h = sib.matches("h1,h2,h3,h4") ? sib : sib.querySelector("h2,h3,h4");
+      if (h?.textContent) return clean(h.textContent);
+      sib = sib.previousElementSibling as HTMLElement | null;
+    }
+    node = node.parentElement;
+  }
+  return "";
+}
+
+// Everything on screen a visitor can click, type into or open, in reading order.
+function collectStops(): Stop[] {
+  const stops: Stop[] = [];
+  const counts = new Map<string, number>();
+  document.querySelectorAll<HTMLElement>(STOP_SELECTOR).forEach((el) => {
     if (el.closest("[data-guideverse-ignore]")) return;
     if (el.getClientRects().length === 0) return;
-    const label = (el.getAttribute("aria-label") || el.textContent || "").replace(/\s+/g, " ").trim();
-    if (!label || seen.has(label)) return;
-    seen.add(label);
-    out.push({ label, el });
+    const tag = el.tagName;
+    let kind: StopKind;
+    let label: string;
+    if (tag === "SUMMARY") {
+      kind = "question";
+      label = clean(el.textContent);
+    } else if (tag === "A") {
+      kind = "link";
+      label = clean(el.getAttribute("aria-label") || el.textContent);
+    } else if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") {
+      const type = (el as HTMLInputElement).type;
+      kind = type === "checkbox" || type === "radio" ? "checkbox" : "input";
+      label = fieldLabel(el);
+    } else {
+      kind = "button";
+      label = clean(el.getAttribute("aria-label") || el.textContent);
+    }
+    if (!label) return;
+    const key = `${kind}:${label}`;
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+    if ((counts.get(key) ?? 0) > 1) return; // explain each kind of control once
+    stops.push({ label, kind, el, repeated: false, section: sectionOf(el) });
   });
-  return out;
+  stops.forEach((s) => {
+    s.repeated = (counts.get(`${s.kind}:${s.label}`) ?? 0) > 1;
+  });
+  return stops;
+}
+
+// The saved element can be replaced when the page re-renders; find it again by its label.
+function resolveStop(stop: Stop): HTMLElement | null {
+  if (stop.el.isConnected) return stop.el;
+  return collectStops().find((s) => s.kind === stop.kind && s.label === stop.label)?.el ?? null;
+}
+
+function explainButton(label: string, repeated: boolean): string {
+  const words = label.split(" ");
+  const first = words[0].toLowerCase();
+  const rest = words.slice(1).join(" ").replace(/^(a|an|the|your)\s+/i, "");
+  switch (first) {
+    case "add":
+    case "create":
+    case "new":
+      return `adds a new ${rest || "item"}`;
+    case "delete":
+      return "deletes that item";
+    case "remove":
+      return "takes that item away";
+    case "save":
+      return rest ? `saves what you changed in your ${rest}` : "saves what you changed";
+    case "update":
+      return `saves your new ${rest || "details"}`;
+    case "change":
+      return `changes your ${rest || "details"} to what you typed`;
+    case "cancel":
+      return `cancels your ${rest || "request"}`;
+    case "mark":
+      return `marks it as ${rest || "done"}`;
+    case "reopen":
+      return "brings a finished item back";
+    case "subscribe":
+      return `starts your ${rest.replace(/^to\s+/i, "") || "new"} subscription`;
+    case "show":
+    case "open":
+    case "view":
+    case "see":
+      return `opens ${rest || "more details"}`;
+    case "submit":
+    case "send":
+      return "sends what you filled in";
+    default:
+      return repeated ? "is a button next to each item" : "is a button you can click";
+  }
+}
+
+function stopLine(stop: Stop, previousSection: string, pageName: string): string {
+  const label = stop.label.replace(/[.:]+$/, "");
+  const sectionNote =
+    stop.section && stop.section.toLowerCase() !== pageName.toLowerCase() && stop.section !== previousSection
+      ? `${stop.section} section. `
+      : "";
+  const each = stop.repeated ? "Next to each item: " : "";
+  let body: string;
+  switch (stop.kind) {
+    case "question":
+      body = `Click "${label}" to read the answer.`;
+      break;
+    case "checkbox":
+      body = `This is a checkbox: ${label}. Tick it to turn it on, or untick it to turn it off.`;
+      break;
+    case "input":
+      body = `${label}: type your ${label.toLowerCase().replace(/^(your|the)\s+/, "")} here.`;
+      break;
+    case "link":
+      body = `${label} takes you to another page.`;
+      break;
+    default:
+      body = `${label} ${explainButton(label, stop.repeated)}.`;
+  }
+  return `${sectionNote}${each}${body}`;
+}
+
+function overviewLine(step: TourStep, index: number, count: number): string {
+  const lead = index === 0 ? `Welcome! Let's start with the ${step.name} page.` : `Next, the ${step.name} page.`;
+  const about = step.about ? (/[.!?]$/.test(step.about) ? step.about : `${step.about}.`) : "";
+  const rest =
+    count === 0
+      ? " There is nothing to click here, it is just for reading."
+      : count === 1
+        ? " There is one thing to try here."
+        : ` There are ${count} things to try here. Let's go through them.`;
+  return `${lead} ${about}${rest}`.replace(/\s+/g, " ").trim();
 }
 
 function boxOf(el: HTMLElement): Box {
   const r = el.getBoundingClientRect();
   return { top: r.top, left: r.left, width: r.width, height: r.height };
-}
-
-function narrate(step: TourStep, index: number, labels: string[]): string {
-  const lead = index === 0 ? `Welcome! Let's start with the ${step.name} page.` : `Next, the ${step.name} page.`;
-  const about = step.about ? (/[.!?]$/.test(step.about) ? step.about : `${step.about}.`) : "";
-  const use = labels.length ? ` You can use ${joinList(labels.slice(0, 3))}.` : "";
-  return `${lead} ${about}${use}`.replace(/\s+/g, " ").trim();
 }
 
 function Robot({ size }: { size: number }) {
@@ -170,7 +313,8 @@ export function GuideVerseWidget({
   const [loading, setLoading] = useState(false);
   const [voiceOn, setVoiceOn] = useState(false);
   const [listening, setListening] = useState(false);
-  const [tour, setTour] = useState<{ steps: TourStep[]; i: number } | null>(null);
+  const [tour, setTour] = useState<{ steps: TourStep[]; i: number; j: number } | null>(null);
+  const [stopsFor, setStopsFor] = useState(-1);
   const [caption, setCaption] = useState("");
   const [ring, setRing] = useState<Box | null>(null);
 
@@ -182,6 +326,9 @@ export function GuideVerseWidget({
   tourRef.current = tour;
   const voiceRef = useRef(voiceOn);
   voiceRef.current = voiceOn;
+  const stopsRef = useRef<Stop[]>([]);
+  const stopsForRef = useRef(-1);
+  stopsForRef.current = stopsFor;
 
   const tourEnabled = !!tourRoutes && tourRoutes.length > 0;
   const canSpeak = hasSpeech();
@@ -341,7 +488,8 @@ export function GuideVerseWidget({
         return;
       }
       setVoiceOn(canSpeak);
-      setTour({ steps: data.steps, i: 0 });
+      setStopsFor(-1);
+      setTour({ steps: data.steps, i: 0, j: -1 });
     } catch {
       setOpen(true);
       say("assistant", "I couldn't start the tour. Is the backend running?");
@@ -355,7 +503,7 @@ export function GuideVerseWidget({
     setRing(null);
     setCaption("");
     targetRef.current = null;
-    report(completed ? "tour_finished" : "tour_stopped", `${(t?.i ?? 0) + 1} of ${t?.steps.length ?? 0}`);
+    report(completed ? "tour_finished" : "tour_stopped", `${(t?.i ?? 0) + 1} of ${t?.steps.length ?? 0} pages`);
     const outro = completed
       ? "That's the tour! Ask me anything about this site, or tell me what you'd like changed."
       : "No problem. I'm here whenever you need me.";
@@ -364,52 +512,91 @@ export function GuideVerseWidget({
     if (voiceRef.current && canSpeak) speak(outro);
   }
 
+  // Next / Back: move one item at a time; at the end of a page, move to the next page.
   function stepBy(dir: 1 | -1) {
     const t = tourRef.current;
-    if (!t) return;
-    const n = t.i + dir;
-    if (n < 0) return;
-    if (n >= t.steps.length) {
-      finishTour(true);
-      return;
+    if (!t || stopsForRef.current !== t.i) return; // page not read yet
+    const count = stopsRef.current.length;
+    if (dir === 1) {
+      if (t.j < count - 1) setTour({ ...t, j: t.j + 1 });
+      else if (t.i + 1 < t.steps.length) setTour({ ...t, i: t.i + 1, j: -1 });
+      else finishTour(true);
+    } else if (t.j > -1) {
+      setTour({ ...t, j: t.j - 1 });
+    } else if (t.i > 0) {
+      setTour({ ...t, i: t.i - 1, j: -1 });
     }
-    setTour({ ...t, i: n });
   }
 
-  // Run one step: go to the page, point at the first button, read it out.
+  function skipPage() {
+    const t = tourRef.current;
+    if (!t) return;
+    if (t.i + 1 < t.steps.length) setTour({ ...t, i: t.i + 1, j: -1 });
+    else finishTour(true);
+  }
+
+  // Part 1 of a page: go there and read everything on it.
   useEffect(() => {
     if (!tour) return;
-    const step = tour.steps[tour.i];
-    const index = tour.i;
+    const pageIndex = tour.i;
     let cancelled = false;
-    let autoNext: number | undefined;
-    go(step.route);
-    const t1 = window.setTimeout(() => {
+    setStopsFor(-1);
+    setCaption("");
+    setRing(null);
+    go(tour.steps[pageIndex].route);
+    const t = window.setTimeout(() => {
       if (cancelled) return;
-      const found = visibleButtons();
-      const target = found[0]?.el ?? null;
-      targetRef.current = target;
-      target?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-      window.setTimeout(() => {
-        if (!cancelled) setRing(target ? boxOf(target) : null);
-      }, 350);
-      const line = narrate(step, index, found.map((f) => f.label));
-      setCaption(line);
-      if (voiceRef.current && canSpeak) {
-        speak(line, () => {
-          if (!cancelled) autoNext = window.setTimeout(() => !cancelled && stepBy(1), 1200);
-        });
-      }
-    }, 550);
+      stopsRef.current = collectStops();
+      setStopsFor(pageIndex);
+    }, 600);
     return () => {
       cancelled = true;
-      window.clearTimeout(t1);
+      window.clearTimeout(t);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tour?.i, tour?.steps]);
+
+  // Part 2: say the page overview (j = -1), then each item in turn with a highlight.
+  useEffect(() => {
+    if (!tour || stopsFor !== tour.i) return;
+    const stops = stopsRef.current;
+    const step = tour.steps[tour.i];
+    let cancelled = false;
+    let autoNext: number | undefined;
+    let ringTimer: number | undefined;
+    let line = "";
+    let el: HTMLElement | null = null;
+    if (tour.j < 0) {
+      line = overviewLine(step, tour.i, stops.length);
+    } else if (stops[tour.j]) {
+      el = resolveStop(stops[tour.j]);
+      line = stopLine(stops[tour.j], tour.j > 0 ? stops[tour.j - 1].section : "", step.name);
+    }
+    targetRef.current = el;
+    if (el) {
+      el.scrollIntoView?.({ block: "center", behavior: "smooth" });
+      const target = el;
+      ringTimer = window.setTimeout(() => {
+        if (!cancelled) setRing(boxOf(target));
+      }, 350);
+    } else {
+      setRing(null);
+    }
+    setCaption(line);
+    if (voiceRef.current && canSpeak && line) {
+      speak(line, () => {
+        if (!cancelled) autoNext = window.setTimeout(() => !cancelled && stepBy(1), 900);
+      });
+    }
+    return () => {
+      cancelled = true;
+      window.clearTimeout(ringTimer);
       window.clearTimeout(autoNext);
       stopSpeaking();
       setRing(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tour?.i, tour?.steps]);
+  }, [tour?.i, tour?.j, stopsFor]);
 
   // Keep the highlight on the button while the page scrolls or resizes.
   useEffect(() => {
@@ -496,19 +683,35 @@ export function GuideVerseWidget({
       {/* tour card */}
       {inTour && tour && (
         <div role="dialog" aria-label={`${name} guided tour`} style={{ ...popup, width: "min(340px, calc(100vw - 40px))", padding: 14 }}>
-          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 6 }}>
-            Tour · step {tour.i + 1} of {tour.steps.length} · {tour.steps[tour.i].name}
+          <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 2 }}>
+            Tour · page {tour.i + 1} of {tour.steps.length} · {tour.steps[tour.i].name}
+          </div>
+          <div style={{ fontSize: 12, color: "#444444", marginBottom: 6 }}>
+            {stopsFor !== tour.i
+              ? "Opening the page..."
+              : tour.j < 0
+                ? "Overview"
+                : `Item ${tour.j + 1} of ${stopsRef.current.length}`}
           </div>
           <div aria-live="polite" style={{ fontSize: 15, lineHeight: 1.45, marginBottom: 12, minHeight: 66 }}>
             {caption || "Taking you there..."}
           </div>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-            <button onClick={() => stepBy(-1)} disabled={tour.i === 0} style={{ ...pillButton(false), opacity: tour.i === 0 ? 0.5 : 1 }}>
+            <button
+              onClick={() => stepBy(-1)}
+              disabled={tour.i === 0 && tour.j < 0}
+              style={{ ...pillButton(false), opacity: tour.i === 0 && tour.j < 0 ? 0.5 : 1 }}
+            >
               Back
             </button>
             <button onClick={() => stepBy(1)} style={pillButton(true)}>
-              {tour.i + 1 === tour.steps.length ? "Finish" : "Next"}
+              {tour.i + 1 === tour.steps.length && stopsFor === tour.i && tour.j >= stopsRef.current.length - 1 ? "Finish" : "Next"}
             </button>
+            {tour.i + 1 < tour.steps.length && (
+              <button onClick={skipPage} style={pillButton(false)}>
+                Skip page
+              </button>
+            )}
             <button onClick={() => finishTour(false)} style={{ ...pillButton(false), border: 0, background: "transparent", color: "#444444" }}>
               Stop
             </button>
