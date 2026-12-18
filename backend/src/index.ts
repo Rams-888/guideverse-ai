@@ -8,6 +8,7 @@ import { embed, toVectorLiteral } from "./embeddings.js";
 import { classifyIntent } from "./intent.js";
 import { fileTicket } from "./tickets.js";
 import { login, requireRole, audit, ensureAuthSchema } from "./auth.js";
+import { isReportRequest, prepareReport, saveReport, getReport, makePdf, makeDocx, fileName } from "./report.js";
 import type { Session } from "./auth.js";
 
 const app = express();
@@ -96,6 +97,26 @@ app.post("/api/ask", requireRole("client", "developer"), async (req, res) => {
   await audit(session.sub, session.role, "ask", question);
 
   try {
+    // "Give me a report on billing": built from the site map, no waiting for the AI model.
+    if (isReportRequest(question)) {
+      const data = await prepareReport(question, session.client);
+      if (!data) {
+        return res.json({
+          intent: "report",
+          answer: "I don't know this site well enough yet to write a report. Try again once the pages have been mapped.",
+          sources: []
+        });
+      }
+      const id = saveReport(session.sub, data);
+      await audit(session.sub, session.role, "report_prepared", data.title);
+      return res.json({
+        intent: "report",
+        answer: `I've prepared "${data.title}". Choose a format below to download it.`,
+        report: { id, title: data.title },
+        sources: []
+      });
+    }
+
     const intent = await classifyIntent(question);
     const questionEmbedding = await embed(question);
 
@@ -349,6 +370,32 @@ app.post("/api/events", requireRole("client", "developer"), async (req, res) => 
   const who = res.locals.session as Session;
   await audit(who.sub, who.role, event, String(req.body?.detail ?? "").slice(0, 100));
   res.json({ ok: true });
+});
+
+// ---------------------------------------------------------------------------
+// Reports: the person downloads what they asked for as a PDF or a Word file
+// ---------------------------------------------------------------------------
+app.get("/api/reports/:id/:format", requireRole("client", "developer"), async (req, res) => {
+  const who = res.locals.session as Session;
+  const format = req.params.format;
+  if (format !== "pdf" && format !== "docx") return res.status(400).json({ error: "format must be pdf or docx" });
+  const report = getReport(req.params.id);
+  if (!report || report.owner !== who.sub) {
+    return res.status(404).json({ error: "That report is no longer available. Please ask for it again." });
+  }
+  try {
+    const bytes = format === "pdf" ? await makePdf(report.data) : await makeDocx(report.data);
+    await audit(who.sub, who.role, "report_download", `${format}: ${report.data.title}`);
+    res.setHeader(
+      "Content-Type",
+      format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    );
+    res.setHeader("Content-Disposition", `attachment; filename="${fileName(report.data.title)}.${format}"`);
+    res.send(Buffer.from(bytes));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "failed to build the report" });
+  }
 });
 
 // The review page itself: http://localhost:4000/admin (it asks the seller to log in)

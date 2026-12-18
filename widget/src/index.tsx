@@ -34,6 +34,7 @@ interface Message {
   text: string;
   sources?: string[];
   logged?: boolean; // true when the message was passed on to the team
+  report?: { id: string; title: string }; // a report ready to download
 }
 
 interface TourStep {
@@ -299,7 +300,7 @@ export function GuideVerseWidget({
   name = "GuideVerse",
   accent = "#FFD43B",
   ink = "#111111",
-  suggestions = ["How do I add a task?", "Where do I update my card?"],
+  suggestions = ["How do I add a task?", "Where do I update my card?", "Give me a report on billing"],
   greeting = true,
   token,
   onAuthError,
@@ -407,13 +408,45 @@ export function GuideVerseWidget({
           : [];
       setMessages((m) => [
         ...m,
-        { role: "assistant", text: answer, sources, logged: data.intent === "change_request" || data.intent === "unclear" }
+        {
+          role: "assistant",
+          text: answer,
+          sources,
+          logged: data.intent === "change_request" || data.intent === "unclear",
+          report: data.report ?? undefined
+        }
       ]);
       if (canSpeak && (byVoice || voiceRef.current)) speak(answer);
     } catch {
       say("assistant", "I couldn't reach the assistant. Is the backend running?");
     } finally {
       setLoading(false);
+    }
+  }
+
+  // ----- downloading a report -----
+  async function download(report: { id: string; title: string }, format: "pdf" | "docx") {
+    try {
+      const res = await fetch(`${apiUrl}/api/reports/${report.id}/${format}`, { headers: authHeaders });
+      if (res.status === 401) {
+        onAuthError?.();
+        return;
+      }
+      if (!res.ok) {
+        say("assistant", "That report is no longer available. Please ask for it again.");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${report.title.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "report"}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      say("assistant", "I couldn't download the report. Is the backend running?");
     }
   }
 
@@ -791,6 +824,16 @@ export function GuideVerseWidget({
               ) : (
                 <div key={i} style={{ alignSelf: "flex-start", maxWidth: "88%", display: "flex", flexDirection: "column", gap: 6 }}>
                   <div style={{ ...botBubble, maxWidth: "100%" }}>{m.text}</div>
+                  {m.report && (
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                      <button onClick={() => download(m.report!, "pdf")} style={pillButton(true)}>
+                        Download PDF
+                      </button>
+                      <button onClick={() => download(m.report!, "docx")} style={pillButton(false)}>
+                        Download Word
+                      </button>
+                    </div>
+                  )}
                   {m.logged && (
                     <div style={{ alignSelf: "flex-start", padding: "2px 10px", borderRadius: 999, background: accent, border: thin, fontSize: 12, fontWeight: 700 }}>
                       Sent to the team
