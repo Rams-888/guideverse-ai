@@ -9,6 +9,14 @@
     "pilot-app"
   ],
   "scripts": {
+    "eval:check": "node eval/check-data.mjs",
+    "eval:intent": "node eval/run-eval.mjs intent",
+    "eval:qa": "node eval/run-eval.mjs qa",
+    "eval:sample": "node eval/agreement.mjs sample",
+    "eval:agree": "node eval/agreement.mjs compare",
+    "eval:qa:noactions": "node eval/run-eval.mjs qa --ablate actions",
+    "eval:compare": "node eval/run-eval.mjs compare",
+    "eval:test": "node --test eval/metrics.test.mjs",
     "dev:backend": "npm run dev --workspace backend",
     "dev:pilot": "npm run dev --workspace pilot-app",
     "account": "npm run account --workspace backend --",
@@ -16,6 +24,8 @@
     "seed:pilot": "npm run seed --workspace pilot-app",
     "map:pilot": "node sdk/bin/guideverse-map.mjs --src pilot-app/src --api http://localhost:4000",
     "map:pilot:dry": "node sdk/bin/guideverse-map.mjs --src pilot-app/src --dry",
-    "build": "npm run build --workspaces --if-present"
+    "build": "npm run build --workspaces --if-present",
+    "db:backup": "docker exec guideverse-db sh -c \"pg_dump -U guideverse guideverse > /tmp/gv.sql\" && docker cp guideverse-db:/tmp/gv.sql backups/guideverse.sql",
+    "db:restore": "docker cp backups/guideverse.sql guideverse-db:/tmp/gv.sql && docker exec guideverse-db psql -U guideverse -d guideverse -f /tmp/gv.sql"
   }
 }

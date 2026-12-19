@@ -94,7 +94,11 @@ app.post("/api/ask", requireRole("client", "developer"), async (req, res) => {
     return res.status(400).json({ error: "question is required" });
   }
   const session = res.locals.session as Session;
-  await audit(session.sub, session.role, "ask", question);
+  // Evaluation runs (developer account only) are measured, not recorded: nothing is saved
+  // or logged, and "ablate: actions" hides the button lists to show what they add.
+  const evalMode = session.role === "developer" && req.headers["x-guideverse-eval"] === "1";
+  const noActions = evalMode && req.headers["x-guideverse-ablate"] === "actions";
+  if (!evalMode) await audit(session.sub, session.role, "ask", question);
 
   try {
     // "Give me a report on billing": built from the site map, no waiting for the AI model.
@@ -119,6 +123,15 @@ app.post("/api/ask", requireRole("client", "developer"), async (req, res) => {
 
     const intent = await classifyIntent(question);
     const questionEmbedding = await embed(question);
+
+    if (intent.intent !== "question" && evalMode) {
+      return res.json({
+        intent: intent.intent,
+        confidence: intent.confidence,
+        answer: "(evaluation run: not saved)",
+        sources: []
+      });
+    }
 
     if (intent.intent !== "question") {
       const near = await pool.query(
@@ -179,8 +192,8 @@ app.post("/api/ask", requireRole("client", "developer"), async (req, res) => {
         const acts = Array.isArray(r.actions)
           ? (r.actions as { label: string; kind?: string }[])
           : [];
-        const buttons = acts.filter((a) => a.kind === "button" || a.kind === "link").map((a) => a.label);
-        const fields = acts.filter((a) => a.kind === "input").map((a) => a.label);
+        const buttons = noActions ? [] : acts.filter((a) => a.kind === "button" || a.kind === "link").map((a) => a.label);
+        const fields = noActions ? [] : acts.filter((a) => a.kind === "input").map((a) => a.label);
         const name = String(r.title ?? r.route).replace(/ – .*$/, "");
         return (
           `${name}\n` +
@@ -232,6 +245,7 @@ app.post("/api/ask", requireRole("client", "developer"), async (req, res) => {
 
     res.json({
       intent: "question",
+      confidence: intent.confidence,
       answer: chatData.message.content,
       sources: matches.rows.slice(0, 3).map((r) => ({
         route: r.route,

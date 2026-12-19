@@ -1,0 +1,61 @@
+utterance,label
+How do I cancel my plan?,question
+Where can I change my password?,question
+What does the Billing page do?,question
+How do I add a task?,question
+Can you show me how to delete a project?,question
+Where is the help page?,question
+How do I turn off email notifications?,question
+what happens when i click Mark done,question
+How can I update my card?,question
+Where do I log out?,question
+Is there a way to sort my tasks?,question
+show me where my profile settings are,question
+how do i reopen a finished task,question
+Which button saves my name change?,question
+Where can I see how many projects I have?,question
+Can I cancel my subscription from here?,question
+how to create a project,question
+What is the difference between Mark done and Remove?,question
+I forgot my password. What should I do?,question
+Where do I type my card number?,question
+How do I come back to the dashboard?,question
+does Delete remove a project forever,question
+Can you explain the Tasks page?,question
+How do I subscribe to Pro again?,question
+where's the faq,question
+What happens if I click Keep plan?,question
+How do I change my email address?,question
+Could you tell me how to add a task from the dashboard?,question
+Please add a dark mode,change_request
+I wish tasks had due dates,change_request
+The save button does nothing when I click it,change_request
+Add a way to export my tasks to Excel,change_request
+It would be great to assign tasks to teammates,change_request
+The billing page is too slow,change_request
+Can you add a search box for projects?,change_request
+Remove the Reopen button,change_request
+The password change doesn't work,change_request
+Make the text bigger,change_request
+We need a calendar view for tasks,change_request
+Please change the Cancel plan button to red,change_request
+there is a bug when I delete a project and the page freezes,change_request
+It would be nice if there was a way to sort tasks by date,change_request
+Can you make the font larger on the settings page?,change_request
+Add two-factor login,change_request
+The dashboard should show tasks due this week,change_request
+I'd like to upload a profile photo,change_request
+Notifications should also come by SMS,change_request
+Fix the typo on the billing page,change_request
+Allow me to rename a project,change_request
+Support for Hindi would help us a lot,change_request
+The Add task button is hidden on my phone,change_request
+Could you add a dark theme please,change_request
+Please let me pay by UPI,change_request
+Why can't I drag tasks to reorder them? It should work.,change_request
+Delete should ask me before removing a project,change_request
+I need an option to repeat a task every week,change_request
+hello,ambiguous
+thanks,ambiguous
+billing,ambiguous
+this is confusing,ambiguous
