@@ -114,3 +114,29 @@ export function qaMetrics(items) {
     derived
   };
 }
+
+// ---------------------------------------------------------------------------
+// How much two people agree when labelling the same messages (Cohen's kappa).
+// pairs: [[labelFromPersonA, labelFromPersonB], ...]
+// 1.0 = perfect agreement, 0 = no better than chance.
+// ---------------------------------------------------------------------------
+export function cohenKappa(pairs, labels = TRUE_LABELS) {
+  const n = pairs.length;
+  if (n === 0) return { n: 0, agreement: null, kappa: null };
+  const agree = pairs.filter(([a, b]) => a === b).length;
+  const po = agree / n;
+  const pe = labels.reduce((sum, l) => sum + (pairs.filter(([a]) => a === l).length / n) * (pairs.filter(([, b]) => b === l).length / n), 0);
+  return { n, agreement: po, kappa: pe === 1 ? 1 : (po - pe) / (1 - pe) };
+}
+
+export function kappaMeaning(k) {
+  // Landis and Koch (1977), the scale most reports quote. Upper edges are inclusive.
+  if (k == null) return "n/a";
+  const r = Math.round(k * 100) / 100;
+  if (r < 0) return "poor (worse than chance)";
+  if (r <= 0.2) return "slight";
+  if (r <= 0.4) return "fair";
+  if (r <= 0.6) return "moderate";
+  if (r <= 0.8) return "substantial";
+  return "almost perfect";
+}

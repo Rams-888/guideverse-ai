@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseCsv, toCsv } from "./csv.mjs";
-import { normalize, containsLabel, cosine, percentile, intentMetrics, keywordBaseline, qaMetrics } from "./metrics.mjs";
+import { normalize, containsLabel, cosine, percentile, intentMetrics, keywordBaseline, qaMetrics, cohenKappa, kappaMeaning } from "./metrics.mjs";
 
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} !== ${b}`);
 
@@ -81,4 +81,19 @@ test("qa metrics: page hit, top-3, button recall, hand-overs, errors and latency
   close(m.allButtonsRate, 1 / 3);
   assert.equal(m.latency.median, 1000); assert.equal(m.latency.p95, 3000);
   assert.equal(m.byPage["/billing"].n, 3);
+});
+
+test("kappa: hand-worked example (yes/yes 20, yes/no 5, no/yes 10, no/no 15 gives 0.4)", () => {
+  const pairs = [...Array(20).fill(["question", "question"]), ...Array(5).fill(["question", "change_request"]), ...Array(10).fill(["change_request", "question"]), ...Array(15).fill(["change_request", "change_request"])];
+  const k = cohenKappa(pairs);
+  close(k.agreement, 0.7); close(k.kappa, 0.4);
+  assert.equal(kappaMeaning(k.kappa), "fair");   // 0.40 is the top of "fair" on the Landis and Koch scale
+  assert.equal(kappaMeaning(0.41), "moderate");
+  assert.equal(kappaMeaning(0.71), "substantial");
+});
+
+test("kappa: perfect agreement is 1, and empty input does not crash", () => {
+  close(cohenKappa([["question", "question"], ["change_request", "change_request"]]).kappa, 1);
+  assert.equal(cohenKappa([]).kappa, null);
+  assert.equal(kappaMeaning(0.85), "almost perfect");
 });

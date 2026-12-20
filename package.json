@@ -17,6 +17,7 @@
     "eval:qa:noactions": "node eval/run-eval.mjs qa --ablate actions",
     "eval:compare": "node eval/run-eval.mjs compare",
     "eval:test": "node --test eval/metrics.test.mjs",
+    "check:all": "node scripts/health-check.mjs",
     "dev:backend": "npm run dev --workspace backend",
     "dev:pilot": "npm run dev --workspace pilot-app",
     "account": "npm run account --workspace backend --",
