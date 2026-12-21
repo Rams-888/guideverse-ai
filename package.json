@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "eval:check": "node eval/check-data.mjs",
+    "eval:write": "node eval/workbench.mjs",
     "eval:intent": "node eval/run-eval.mjs intent",
     "eval:qa": "node eval/run-eval.mjs qa",
     "eval:sample": "node eval/agreement.mjs sample",

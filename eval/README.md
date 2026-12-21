@@ -22,6 +22,17 @@ The files start with a few examples so you can see the format (60 and 24 rows).
   Leave it empty for questions that are not about a button.
 * Ask a second person to label 50 of the utterances separately and compare: that gives you a "label agreement" figure.
 
+### The fast way to write them: the workbench
+
+    npm run eval:write
+
+This opens a page in your browser (http://localhost:4100) where you type a message, press **Alt+1** (question),
+**Alt+2** (change request) or **Alt+3** (ambiguous), and move straight on to the next. It warns about repeats as you type,
+keeps the files in the right format, and shows how far you are. On the **Answers** tab you tick the page and the buttons
+from the site map, so names can never be misspelt. It also offers a writing idea when you are stuck.
+Close the CSV files in Excel while it is open. The first time you save, a copy of each file is kept in `eval/.backup`.
+Stop it with Ctrl+C. The ideas are only prompts: you write every message and answer yourself.
+
 Check your files at any time (this also checks that every page and button exists in the site map):
 
     npm run map:pilot:dry
