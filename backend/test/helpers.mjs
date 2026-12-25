@@ -46,9 +46,24 @@ export async function prepareDatabase() {
   }
   return pool;
 }
+// The backend answers "ready" a moment BEFORE it has finished creating its own tables
+// (accounts, audit_log and some extra columns), especially on a brand-new database.
+// So wait until they exist before touching them.
+async function waitForSchema(pool) {
+  for (let i = 0; i < 120; i++) {
+    const { rows } = await pool.query(`
+      SELECT to_regclass('public.accounts') IS NOT NULL AS accounts,
+             to_regclass('public.audit_log') IS NOT NULL AS audit_log,
+             EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'change_requests' AND column_name = 'client_name') AS client_name`);
+    if (rows[0].accounts && rows[0].audit_log && rows[0].client_name) return;
+    await sleep(250);
+  }
+  throw new Error("The backend did not finish creating its tables in time (30 seconds).");
+}
 export async function resetData(pool) {
   const name = (await pool.query("SELECT current_database() AS d")).rows[0].d;
   if (!name.endsWith("_test")) throw new Error("Refusing to wipe a database that is not a test database.");
+  await waitForSchema(pool);
   await pool.query("TRUNCATE pages, accounts, audit_log, change_requests RESTART IDENTITY CASCADE");
 }
 
