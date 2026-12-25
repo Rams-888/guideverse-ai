@@ -1,0 +1,66 @@
+# Runs on every push to main and on every pull request.
+# It checks the code, runs all the automated tests, builds the website and maps it.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    # A throw-away database (with pgvector) just for the tests.
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: guideverse
+          POSTGRES_PASSWORD: guideverse_dev
+          POSTGRES_DB: guideverse_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guideverse -d guideverse_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      DATABASE_URL: postgres://guideverse:guideverse_dev@localhost:5432/guideverse_test
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install packages
+        run: npm ci
+
+      - name: Evaluation maths (unit tests)
+        run: npm run eval:test
+
+      - name: Type check (backend, widget, SDK)
+        run: npm run typecheck
+
+      - name: Website tests (tour, voice, reports, logout)
+        run: npm run test:pilot
+
+      - name: Backend tests (login, roles, tour, reports, evaluation mode)
+        run: npm run test:backend
+
+      - name: Build the website
+        run: npm run build:pilot
+
+      - name: Map the website from its source code
+        run: npm run map:pilot:dry
+
+      - name: Keep the site map
+        uses: actions/upload-artifact@v4
+        with:
+          name: site-map
+          path: site-map.json

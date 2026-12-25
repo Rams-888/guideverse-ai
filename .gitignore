@@ -5,3 +5,4 @@ dist
 .DS_Store
 eval/results/.partial-*
 backups/
+eval/.backup/

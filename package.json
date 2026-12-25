@@ -9,6 +9,10 @@
     "pilot-app"
   ],
   "scripts": {
+    "typecheck": "tsc --noEmit -p backend && tsc --noEmit -p widget && tsc --noEmit -p sdk",
+    "test:backend": "node backend/test/run-all.mjs",
+    "test:pilot": "npm run test --workspace pilot-app",
+    "test": "npm run eval:test && npm run test:pilot && npm run test:backend",
     "eval:check": "node eval/check-data.mjs",
     "eval:write": "node eval/workbench.mjs",
     "eval:intent": "node eval/run-eval.mjs intent",
